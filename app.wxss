@@ -1,0 +1,53 @@
+/** app.wxss **/
+page {
+  /* Colors */
+  --primary-color: #1890FF;
+  --primary-gradient: linear-gradient(135deg, #1890FF 0%, #096DD9 100%);
+  --result-gradient: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  --bg-color: #F5F5F5;
+  --card-bg: #FFFFFF;
+  
+  /* Text Colors */
+  --text-primary: #333333;
+  --text-secondary: #666666;
+  --text-hint: #999999;
+  
+  /* Borders */
+  --border-color: #E8E8E8;
+  --border-focus: rgba(24, 144, 255, 0.2);
+  
+  /* Layout */
+  --page-padding: 48rpx;
+  --card-padding: 32rpx;
+  --input-height: 88rpx;
+  --button-height: 96rpx;
+  
+  /* Radius */
+  --radius-small: 12rpx;
+  --radius-medium: 16rpx;
+  --radius-large: 24rpx;
+  --radius-modal: 32rpx;
+
+  /* Fonts */
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  background-color: var(--bg-color);
+  min-height: 100vh;
+  box-sizing: border-box;
+}
+
+view, text, scroll-view, input, button {
+  box-sizing: border-box;
+}
+
+/* Basic utilities for perfectly centered elements */
+.flex-center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.flex-between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}

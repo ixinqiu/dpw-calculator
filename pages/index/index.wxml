@@ -1,0 +1,125 @@
+<view class="container">
+  <!-- 用于绘制保存图片的 Canvas -->
+  <canvas type="2d" id="shareCanvas" style="position: absolute; left: -9999px; width: 750px; height: 1200px;"></canvas>
+  <!-- 输入表单卡片 -->
+  <view class="card">
+    <view class="form-group">
+      <text class="form-label">晶圆尺寸</text>
+      <picker bindchange="onWaferSizeChange" value="{{waferIndex}}" range="{{waferOptions}}" range-key="label">
+        <view class="form-select flex-between">
+          <text>{{waferOptions[waferIndex].label}}</text>
+          <text class="select-icon">▼</text>
+        </view>
+      </picker>
+    </view>
+
+    <view class="form-group flex-between">
+      <view class="input-half">
+        <text class="form-label">晶粒宽度 <text class="unit">(mm)</text></text>
+        <input class="form-input {{errors.dieWidth ? 'input-error' : ''}}" type="digit" placeholder="例如: 10" value="{{dieWidth}}" bindinput="onInput" data-field="dieWidth"/>
+        <text class="error-text" wx:if="{{errors.dieWidth}}">输入错误</text>
+      </view>
+      <view class="input-half">
+        <text class="form-label">晶粒高度 <text class="unit">(mm)</text></text>
+        <input class="form-input {{errors.dieHeight ? 'input-error' : ''}}" type="digit" placeholder="例如: 10" value="{{dieHeight}}" bindinput="onInput" data-field="dieHeight"/>
+        <text class="error-text" wx:if="{{errors.dieHeight}}">输入错误</text>
+      </view>
+    </view>
+
+    <view class="divider"></view>
+
+    <view class="form-group flex-between">
+      <view class="input-half">
+        <text class="form-label">划片道宽度 <text class="unit">(μm)</text></text>
+        <input class="form-input {{errors.scribeLine ? 'input-error' : ''}}" type="digit" placeholder="0" value="{{scribeLine}}" bindinput="onInput" data-field="scribeLine"/>
+        <text class="error-text" wx:if="{{errors.scribeLine}}">输入错误</text>
+      </view>
+      <view class="input-half">
+        <text class="form-label">边沿去除 <text class="unit">(mm)</text></text>
+        <input class="form-input {{errors.edgeClearance ? 'input-error' : ''}}" type="digit" placeholder="0" value="{{edgeClearance}}" bindinput="onInput" data-field="edgeClearance"/>
+        <text class="error-text" wx:if="{{errors.edgeClearance}}">输入错误</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- 结果展示 -->
+  <view class="result-section">
+    <view class="result-header">
+      <text class="result-icon">📊</text>
+      <text class="result-title">计算结果</text>
+    </view>
+
+    <!-- 主要结果卡片 -->
+    <view class="result-card">
+      <view class="result-main">
+        <text class="result-main-label">Net Die (实际可切割)</text>
+        <view class="result-main-val-container">
+          <text class="result-main-value">{{netDie}}</text>
+          <text class="result-main-unit">个</text>
+        </view>
+      </view>
+      <view class="result-grid">
+        <view class="result-item">
+          <text class="result-item-label">Gross Die</text>
+          <text class="result-item-value">{{grossDie}}</text>
+        </view>
+        <view class="result-item">
+          <text class="result-item-label">利用率</text>
+          <text class="result-item-value">{{utilization}}</text>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 底部按钮 -->
+  <view class="bottom-buttons">
+    <button class="btn btn-default" bindtap="onSaveImage">
+      <text>📷 保存图片</text>
+    </button>
+    <button class="btn btn-primary" bindtap="toggleFormula">
+      <text>📐 查看公式</text>
+    </button>
+  </view>
+
+  <!-- 公式弹窗 -->
+  <view class="modal-overlay {{showFormula ? 'show' : ''}}" bindtap="toggleFormula">
+    <view class="modal-content" catchtap="stopBubble">
+      <view class="modal-header">
+        <text class="modal-title">📐 DPW 计算公式</text>
+        <view class="modal-close flex-center" bindtap="toggleFormula">×</view>
+      </view>
+      <view class="modal-body">
+        <view class="formula-item">
+          <view class="formula-title">晶圆面积计算：</view>
+          <view class="formula">
+            <text>面积 = π × (d/2)²\nd = 直径(mm)</text>
+          </view>
+        </view>
+        <view class="formula-item">
+          <view class="formula-title">晶粒面积计算：</view>
+          <view class="formula">
+            <text>面积 = 宽 × 高\n考虑划片道：(宽+划片) × (高+划片)</text>
+          </view>
+        </view>
+        <view class="formula-item">
+          <view class="formula-title">Net Die（边缘损失）：</view>
+          <view class="formula">
+            <text>Net DPW = [π×(d/2)²/S] - [π×d/√(2×S)]</text>
+          </view>
+        </view>
+        <view class="formula-item">
+          <view class="formula-title">边沿去除宽度：</view>
+          <view class="formula">
+            <text>有效边界内的可排布最大数\nNet DPW = min(标准Net Die, 减去边距后的理论最大数)</text>
+          </view>
+        </view>
+        <view class="formula-item">
+          <view class="formula-title">利用率计算：</view>
+          <view class="formula">
+            <text>利用率 = (Net DPW × 晶粒面积) / 晶圆面积</text>
+          </view>
+        </view>
+      </view>
+    </view>
+  </view>
+</view>
