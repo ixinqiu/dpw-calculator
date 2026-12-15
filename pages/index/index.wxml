@@ -76,17 +76,17 @@
     <button class="btn btn-default" bindtap="onSaveImage">
       <text>📷 保存图片</text>
     </button>
-    <button class="btn btn-primary" bindtap="toggleFormula">
+    <button class="btn btn-primary" bindtap="openFormula">
       <text>📐 查看公式</text>
     </button>
   </view>
 
   <!-- 公式弹窗 -->
-  <view class="modal-overlay {{showFormula ? 'show' : ''}}" bindtap="toggleFormula">
+  <view class="modal-overlay {{showFormula ? 'show' : ''}}" bindtap="closeFormula">
     <view class="modal-content" catchtap="stopBubble">
       <view class="modal-header">
         <text class="modal-title">📐 DPW 计算公式</text>
-        <view class="modal-close flex-center" bindtap="toggleFormula">×</view>
+        <view class="modal-close flex-center" catchtap="closeFormula">×</view>
       </view>
       <view class="modal-body">
         <view class="formula-item">
@@ -102,21 +102,21 @@
           </view>
         </view>
         <view class="formula-item">
-          <view class="formula-title">Net Die（边缘损失）：</view>
+          <view class="formula-title">Net Die（完整晶粒）：</view>
           <view class="formula">
-            <text>Net DPW = [π×(d/2)²/S] - [π×d/√(2×S)]</text>
+            <text>比较四种居中网格，取完整落在有效圆内的晶粒数最大值（含划片道）。</text>
           </view>
         </view>
         <view class="formula-item">
           <view class="formula-title">边沿去除宽度：</view>
           <view class="formula">
-            <text>有效边界内的可排布最大数\nNet DPW = min(标准Net Die, 减去边距后的理论最大数)</text>
+            <text>有效直径 = 晶圆直径 − 2 × 边沿去除宽度</text>
           </view>
         </view>
         <view class="formula-item">
           <view class="formula-title">利用率计算：</view>
           <view class="formula">
-            <text>利用率 = (Net DPW × 晶粒面积) / 晶圆面积</text>
+            <text>利用率 = (Net DPW × 含划片道的晶粒面积) / 晶圆面积</text>
           </view>
         </view>
       </view>
