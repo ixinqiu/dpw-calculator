@@ -361,7 +361,7 @@ Page({
       errors.dieHeight = true;
     }
     if (Object.keys(errors).length) {
-      this.setData({ errors, netDie: '0', grossDie: '0', utilization: '0.00%' });
+      this.setData({ errors, netDie: '—', grossDie: '—', utilization: '—' });
       return;
     }
 
