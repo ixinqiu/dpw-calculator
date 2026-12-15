@@ -193,3 +193,12 @@ test('the invalid Net Die placeholder uses compact styling without a count unit'
   assert.match(styles, /\.result-main-val-container--placeholder\s*\{[^}]*align-items:\s*center/);
   assert.match(styles, /\.result-main-val-container--placeholder \.result-main-value\s*\{[^}]*font-size:\s*36rpx/);
 });
+
+test('the tablet formula sheet keeps one column and scrolls inside the sheet', () => {
+  const css = readFileSync(resolve(__dirname, '../pages/index/index.wxss'), 'utf8');
+  const tablet = css.slice(css.indexOf('@media (min-width: 600px)'));
+  assert.match(tablet, /\.modal-content\s*\{[^}]*max-width:\s*420px/);
+  assert.match(tablet, /\.modal-body\s*\{[^}]*overflow-y:\s*auto/);
+  assert.match(tablet, /\.formula-item\s*\{[^}]*width:\s*100%/);
+  assert.doesNotMatch(tablet, /width:\s*48%/);
+});
