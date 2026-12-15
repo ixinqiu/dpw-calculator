@@ -52,7 +52,7 @@
     <!-- 主要结果卡片 -->
     <view class="result-card">
       <view class="result-main">
-        <text class="result-main-label">Net Die (实际可切割)</text>
+        <text class="result-main-label">Net Die (预估可切割)</text>
         <view class="result-main-val-container">
           <text class="result-main-value">{{netDie}}</text>
           <text class="result-main-unit">个</text>
