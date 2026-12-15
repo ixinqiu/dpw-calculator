@@ -132,7 +132,7 @@ test('image export blocks invalid input and saves valid results', () => {
   t.dimensions(140, 140);
   t.page.onSaveImage();
   assert.deepEqual(t.photos, ['/mock.png']);
-  assert(t.drawn.includes('Net Die (实际可切割)'));
+  assert(t.drawn.includes('Net Die (预估可切割)'));
   assert(t.drawn.includes('1'));
   assert.equal(t.canvas.width, 1500);
   assert.equal(t.canvas.height, 2400);
