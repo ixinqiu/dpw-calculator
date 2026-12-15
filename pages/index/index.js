@@ -285,7 +285,7 @@ Page({
     ctx.font = '28px sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('Net Die (实际可切割)', width / 2, 840);
+    ctx.fillText('Net Die (预估可切割)', width / 2, 840);
 
     ctx.globalAlpha = 1.0;
     ctx.font = 'bold 88px sans-serif';
