@@ -303,9 +303,10 @@
 }
 
 @media (min-width: 600px) {
-  /* Keep the phone sheet's proportions on wider screens. */
+  /* Keep the phone's edge-to-edge, single-column sheet on wider screens. */
   .modal-content {
-    max-width: 420px;
+    width: 100%;
+    max-width: none;
     border-radius: 16px 16px 0 0;
   }
   .modal-header {
