@@ -185,3 +185,11 @@ test('retries once after the user grants album permission and avoids a retry loo
     assert.equal(t.messages.at(-1), options.albumAlwaysDenies ? '保存取消或失败' : '已完美保存到相册');
   }
 });
+
+test('the invalid Net Die placeholder uses compact styling without a count unit', () => {
+  const styles = readFileSync(resolve(__dirname, '../pages/index/index.wxss'), 'utf8');
+  assert(markup.includes("netDie === '—' ? 'result-main-val-container--placeholder' : ''"));
+  assert(markup.includes("wx:if=\"{{netDie !== '—'}}\">个"));
+  assert.match(styles, /\.result-main-val-container--placeholder\s*\{[^}]*align-items:\s*center/);
+  assert.match(styles, /\.result-main-val-container--placeholder \.result-main-value\s*\{[^}]*font-size:\s*36rpx/);
+});
