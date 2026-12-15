@@ -13,6 +13,8 @@ function start(options = {}) {
   const drawn = [];
   const jobs = [];
   const photos = [];
+  const dialogs = [];
+  const privacy = [];
   const ctx = {
     scale() { if (options.drawFails) throw new Error('canvas failure'); },
     fillRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, arcTo() {}, closePath() {}, fill() {}, stroke() {},
@@ -25,7 +27,11 @@ function start(options = {}) {
     showLoading: () => messages.push('loading'),
     hideLoading: () => messages.push('hide'),
     showToast: x => messages.push(x.title),
-    showModal: x => { messages.push('permission'); x.success({ confirm: true }); },
+    showModal: x => {
+      dialogs.push(x);
+      if (x.showCancel !== false) { messages.push('permission'); x.success({ confirm: true }); }
+      else messages.push(x.title);
+    },
     openSetting: x => x.success({ authSetting: { 'scope.writePhotosAlbum': true } }),
     canvasToTempFilePath(x) {
       if (options.exportFails) x.fail({});
@@ -33,11 +39,15 @@ function start(options = {}) {
     },
     saveImageToPhotosAlbum(x) {
       photos.push(x.filePath);
-      if (options.albumAlwaysDenies || (options.albumDeniesOnce && photos.length === 1)) {
+      if (options.albumError) {
+        x.fail(options.albumError);
+      } else if (options.albumAlwaysDenies || (options.albumDeniesOnce && photos.length === 1)) {
         x.fail({ errMsg: 'saveImageToPhotosAlbum:fail auth deny' });
       } else x.success();
     }
   };
+  if (options.privacy) wx.requirePrivacyAuthorize = x => privacy.push(x);
+  if (options.osAlbum) wx.getAppAuthorizeSetting = () => ({ albumAuthorized: options.osAlbum });
   const context = vm.createContext({ Page: props => { page = props; }, wx });
   vm.runInContext(source, context);
   page.setData = (x, fn) => { Object.assign(page.data, x); if (fn) fn(); };
@@ -55,7 +65,7 @@ function start(options = {}) {
     for (const [key, val] of Object.entries({ dieWidth: w, dieHeight: h, scribeLine: s, edgeClearance: e })) input(key, val);
   };
   page.onLoad();
-  return { page, input, dimensions, messages, drawn, photos, jobs, canvas, countWholeDies: vm.runInContext('countWholeDies', context) };
+  return { page, input, dimensions, messages, drawn, photos, dialogs, privacy, jobs, canvas, countWholeDies: vm.runInContext('countWholeDies', context) };
 }
 
 test('recalculates on load, on edit, and when changing wafer', () => {
@@ -182,7 +192,7 @@ test('retries once after the user grants album permission and avoids a retry loo
     assert.equal(t.photos.length, 2);
     assert.equal(t.messages.filter(x => x === 'permission').length, 1);
     assert.equal(t.page.savingImage, false);
-    assert.equal(t.messages.at(-1), options.albumAlwaysDenies ? '保存取消或失败' : '已完美保存到相册');
+    assert.equal(t.messages.at(-1), options.albumAlwaysDenies ? '保存到相册失败' : '已完美保存到相册');
   }
 });
 
@@ -201,4 +211,54 @@ test('the tablet formula sheet spans the screen, stays single-column, and scroll
   assert.match(tablet, /\.modal-body\s*\{[^}]*overflow-y:\s*auto/);
   assert.match(tablet, /\.formula-item\s*\{[^}]*width:\s*100%/);
   assert.doesNotMatch(tablet, /width:\s*48%/);
+});
+
+test('privacy consent is requested once and no file is generated until it succeeds', () => {
+  const t = start({ privacy: true });
+  t.input('dieWidth', '');
+  t.page.onSaveImage();
+  assert.equal(t.privacy.length, 0);
+  t.input('dieWidth', '1');
+  t.page.onSaveImage();
+  t.page.onSaveImage();
+  assert.equal(t.privacy.length, 1);
+  assert.equal(t.drawn.length, 0);
+  assert.equal(t.photos.length, 0);
+  t.privacy[0].success();
+  assert.equal(t.photos.length, 1);
+  assert.equal(t.page.checkingSavePrivacy, false);
+});
+
+test('privacy refusal stops the save and does not open album settings', () => {
+  const t = start({ privacy: true });
+  t.page.onSaveImage();
+  t.privacy[0].fail({ errCode: 31, errMsg: 'requirePrivacyAuthorize:fail privacy denied' });
+  assert.equal(t.photos.length, 0);
+  assert.equal(t.page.checkingSavePrivacy, false);
+  assert.equal(t.dialogs.length, 1);
+  assert.equal(t.dialogs[0].showCancel, false);
+  assert.match(t.dialogs[0].content, /PRIVACY \/ 31/);
+  t.page.onSaveImage();
+  assert.equal(t.privacy.length, 2);
+});
+
+test('an unrecognized album save error shows the native code without a file path', () => {
+  const t = start({ albumError: { errCode: 12345, errMsg: 'saveImageToPhotosAlbum:fail broken image wxfile://tmp/private.png' } });
+  t.page.onSaveImage();
+  assert.match(t.dialogs[0].content, /ALBUM_SAVE \/ 12345/);
+  assert.match(t.dialogs[0].content, /broken image/);
+  assert.doesNotMatch(t.dialogs[0].content, /tmp\/private/);
+  assert.equal(t.page.savingImage, false);
+});
+
+test('album privacy failure and OS photo denial get different guidance', () => {
+  const privacy = start({ albumError: { errno: 77, errMsg: 'saveImageToPhotosAlbum:fail privacy permission denied' } });
+  privacy.page.onSaveImage();
+  assert.match(privacy.dialogs[0].content, /ALBUM_PRIVACY \/ 77/);
+  assert.equal(privacy.dialogs[0].showCancel, false);
+
+  const os = start({ osAlbum: 'denied', albumError: { errMsg: 'saveImageToPhotosAlbum:fail' } });
+  os.page.onSaveImage();
+  assert.match(os.dialogs[0].content, /SYSTEM_ALBUM/);
+  assert.equal(os.dialogs[0].showCancel, false);
 });
