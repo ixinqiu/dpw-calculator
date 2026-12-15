@@ -83,15 +83,61 @@ Page({
   },
 
   onSaveImage() {
-    this.saveImage(false);
+    if (this.savingImage || this.checkingSavePrivacy || this.openingAlbumSettings) return;
+    if (!this.hasValidSaveInputs()) return;
+
+    // The Mini Program privacy agreement and the device's Photos permission
+    // are separate checks. Ask WeChat to handle privacy consent first.
+    if (typeof wx.requirePrivacyAuthorize !== 'function') {
+      this.saveImage(false);
+      return;
+    }
+    this.checkingSavePrivacy = true;
+    let settled = false;
+    const done = (allowed, err) => {
+      if (settled) return;
+      settled = true;
+      this.checkingSavePrivacy = false;
+      if (allowed) {
+        this.saveImage(false);
+      } else {
+        this.showSaveIssue('未完成隐私授权', '请同意小程序隐私保护指引后重试。', 'PRIVACY', err);
+      }
+    };
+    try {
+      wx.requirePrivacyAuthorize({
+        success: () => done(true),
+        fail: err => done(false, err)
+      });
+    } catch (err) {
+      done(false, err);
+    }
+  },
+
+  hasValidSaveInputs() {
+    if (!Object.keys(this.data.errors).length) return true;
+    wx.showToast({ title: '请先修正输入错误', icon: 'none' });
+    return false;
+  },
+
+  showSaveIssue(title, hint, stage, err) {
+    const error = err || {};
+    const rawCode = error.errCode == null ? error.errno : error.errCode;
+    const code = /^-?\d+$/.test(String(rawCode)) ? ' / ' + rawCode : '';
+    // Show diagnostic details locally. Do not include photo paths or input
+    // values, and do not upload logs.
+    const detail = String(error.errMsg || error.message || '')
+      .replace(/(?:[a-z][a-z0-9+.-]*:\/\/|[a-z]:\\|\/)[^\s"'<>]*/gi, '[路径]')
+      .replace(/[\r\n\t]+/g, ' ').slice(0, 160);
+    wx.showModal({
+      title,
+      content: hint + '\n错误：' + stage + code + (detail ? '\n' + detail : ''),
+      showCancel: false
+    });
   },
 
   saveImage(permissionRetried) {
-    if (this.savingImage) return;
-    if (Object.keys(this.data.errors).length) {
-      wx.showToast({ title: '请先修正输入错误', icon: 'none' });
-      return;
-    }
+    if (this.savingImage || !this.hasValidSaveInputs()) return;
 
     const data = { ...this.data };
     this.savingImage = true;
@@ -105,26 +151,63 @@ Page({
     const generationFailed = () => finish('生成图片失败');
     const albumFailed = err => {
       const message = (err && err.errMsg) || '';
-      if (permissionRetried || !/auth deny|auth denied|authorize|permission|scope\.writePhotosAlbum/i.test(message)) {
-        finish('保存取消或失败');
+      if (/privacy|隐私/i.test(message)) {
+        finish();
+        this.showSaveIssue('微信隐私授权失败', '请确认已同意正式版的小程序隐私保护指引。', 'ALBUM_PRIVACY', err);
+        return;
+      }
+      if (/\bcancel(?:led|ed)?\b|取消/i.test(message)) {
+        finish('已取消保存');
+        return;
+      }
+
+      let systemAlbumDenied = false;
+      try {
+        systemAlbumDenied = typeof wx.getAppAuthorizeSetting === 'function' &&
+          wx.getAppAuthorizeSetting().albumAuthorized === 'denied';
+      } catch (_) {
+        // Not every WeChat client exposes the system permission.
+      }
+      if (systemAlbumDenied || /system (?:deny|denied)|系统.{0,8}(?:权限|拒绝)/i.test(message)) {
+        finish();
+        this.showSaveIssue('系统未允许保存照片', '请在设备系统设置中允许微信添加照片，再试一次。', 'SYSTEM_ALBUM', err);
+        return;
+      }
+
+      if (permissionRetried || !/auth deny|auth denied|authorize|album permission|scope\.writePhotosAlbum/i.test(message)) {
+        finish();
+        this.showSaveIssue('保存到相册失败', '可将下方错误信息截图反馈。', 'ALBUM_SAVE', err);
         return;
       }
       finish();
+      this.openingAlbumSettings = true;
+      const settingsFailed = error => {
+        this.openingAlbumSettings = false;
+        this.showSaveIssue('无法打开权限设置', '请在小程序设置中允许保存到相册，再试一次。', 'ALBUM_SETTINGS', error);
+      };
       wx.showModal({
         title: '提示',
         content: '需要相册权限，去开启？',
         success: modal => {
-          if (modal.confirm) {
+          if (!modal.confirm) {
+            this.openingAlbumSettings = false;
+            return;
+          }
+          try {
             wx.openSetting({
               success: result => {
+                this.openingAlbumSettings = false;
                 if (result.authSetting && result.authSetting['scope.writePhotosAlbum']) {
                   this.saveImage(true);
                 }
               },
-              fail: () => wx.showToast({ title: '无法打开权限设置', icon: 'none' })
+              fail: settingsFailed
             });
+          } catch (error) {
+            settingsFailed(error);
           }
-        }
+        },
+        fail: settingsFailed
       });
     };
 
