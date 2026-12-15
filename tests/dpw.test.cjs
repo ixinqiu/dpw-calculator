@@ -70,6 +70,19 @@ test('recalculates on load, on edit, and when changing wafer', () => {
   assert.equal(Object.keys(page.data.errors).length, 0);
 });
 
+test('invalid inputs hide all results, while valid inputs can still report zero', () => {
+  const { page, input, dimensions } = start();
+  input('dieWidth', '');
+  assert.equal(page.data.errors.dieWidth, true);
+  assert.deepEqual([page.data.netDie, page.data.grossDie, page.data.utilization],
+    ['—', '—', '—']);
+
+  dimensions(142, 142);
+  assert.equal(Object.keys(page.data.errors).length, 0);
+  assert.deepEqual([page.data.netDie, page.data.grossDie, page.data.utilization],
+    ['0', '1', '0.00%']);
+});
+
 test('reports one whole die when it fits and none when it does not', () => {
   const { page, dimensions } = start();
   dimensions(140, 140);
