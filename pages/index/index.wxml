@@ -53,9 +53,9 @@
     <view class="result-card">
       <view class="result-main">
         <text class="result-main-label">Net Die (预估可切割)</text>
-        <view class="result-main-val-container">
+        <view class="result-main-val-container {{netDie === '—' ? 'result-main-val-container--placeholder' : ''}}">
           <text class="result-main-value">{{netDie}}</text>
-          <text class="result-main-unit">个</text>
+          <text class="result-main-unit" wx:if="{{netDie !== '—'}}">个</text>
         </view>
       </view>
       <view class="result-grid">
