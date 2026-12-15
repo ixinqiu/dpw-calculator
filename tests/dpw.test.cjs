@@ -1,0 +1,174 @@
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { resolve } = require('node:path');
+const test = require('node:test');
+const vm = require('node:vm');
+
+const source = readFileSync(resolve(__dirname, '../pages/index/index.js'), 'utf8');
+const markup = readFileSync(resolve(__dirname, '../pages/index/index.wxml'), 'utf8');
+
+function start(options = {}) {
+  let page;
+  const messages = [];
+  const drawn = [];
+  const jobs = [];
+  const photos = [];
+  const ctx = {
+    scale() { if (options.drawFails) throw new Error('canvas failure'); },
+    fillRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, arcTo() {}, closePath() {}, fill() {}, stroke() {},
+    createLinearGradient: () => ({ addColorStop() {} }),
+    measureText: value => ({ width: String(value).length * 30 }),
+    fillText: value => drawn.push(value)
+  };
+  const canvas = { getContext: () => ctx };
+  const wx = {
+    showLoading: () => messages.push('loading'),
+    hideLoading: () => messages.push('hide'),
+    showToast: x => messages.push(x.title),
+    showModal: x => { messages.push('permission'); x.success({ confirm: true }); },
+    openSetting: x => x.success({ authSetting: { 'scope.writePhotosAlbum': true } }),
+    canvasToTempFilePath(x) {
+      if (options.exportFails) x.fail({});
+      else x.success({ tempFilePath: '/mock.png' });
+    },
+    saveImageToPhotosAlbum(x) {
+      photos.push(x.filePath);
+      if (options.albumAlwaysDenies || (options.albumDeniesOnce && photos.length === 1)) {
+        x.fail({ errMsg: 'saveImageToPhotosAlbum:fail auth deny' });
+      } else x.success();
+    }
+  };
+  const context = vm.createContext({ Page: props => { page = props; }, wx });
+  vm.runInContext(source, context);
+  page.setData = (x, fn) => { Object.assign(page.data, x); if (fn) fn(); };
+  page.createSelectorQuery = () => ({
+    select() { return this; },
+    fields() { return this; },
+    exec(fn) {
+      const job = () => fn(options.noCanvas ? undefined : [{ node: canvas }]);
+      if (options.deferCanvas) jobs.push(job);
+      else job();
+    }
+  });
+  const input = (field, value) => page.onInput({ currentTarget: { dataset: { field } }, detail: { value: String(value) } });
+  const dimensions = (w, h, s = 0, e = 0) => {
+    for (const [key, val] of Object.entries({ dieWidth: w, dieHeight: h, scribeLine: s, edgeClearance: e })) input(key, val);
+  };
+  page.onLoad();
+  return { page, input, dimensions, messages, drawn, photos, jobs, canvas, countWholeDies: vm.runInContext('countWholeDies', context) };
+}
+
+test('recalculates on load, on edit, and when changing wafer', () => {
+  const { page, input } = start();
+  const initial = Number(page.data.netDie.replaceAll(',', ''));
+  assert(initial > 0);
+  page.onWaferSizeChange({ detail: { value: '5' } });
+  assert(Number(page.data.netDie.replaceAll(',', '')) > initial);
+  input('dieWidth', '1.2oops');
+  assert.equal(page.data.errors.dieWidth, true);
+  input('dieWidth', '1');
+  assert.equal(Object.keys(page.data.errors).length, 0);
+});
+
+test('reports one whole die when it fits and none when it does not', () => {
+  const { page, dimensions } = start();
+  dimensions(140, 140);
+  assert.equal(page.data.netDie, '1');
+  dimensions(142, 142);
+  assert.equal(page.data.netDie, '0');
+  dimensions(140, 140, 0, 2);
+  assert.equal(page.data.netDie, '0');
+  dimensions(140, 140, 0, 100);
+  assert.equal(page.data.errors.edgeClearance, true);
+  dimensions(0.000000001, 0.000000001);
+  assert.equal(page.data.errors.dieWidth, true);
+});
+
+test('row counting agrees with a brute-force count of the four documented grids', () => {
+  const { countWholeDies } = start();
+  function brute(r, w, h) {
+    return Math.max(...[0, 0.5].flatMap(dx => [0, 0.5].map(dy => {
+      let count = 0;
+      for (let i = -Math.ceil(r / w); i <= Math.ceil(r / w); ++i) {
+        for (let j = -Math.ceil(r / h); j <= Math.ceil(r / h); ++j) {
+          const x = (Math.abs(i + dx) + 0.5) * w;
+          const y = (Math.abs(j + dy) + 0.5) * h;
+          if (x * x + y * y <= r * r + 1e-10) ++count;
+        }
+      }
+      return count;
+    })));
+  }
+  for (const r of [10, 20, 50]) {
+    for (const w of [2, 5, 13, 40]) {
+      for (const h of [3, 7, 16, 55]) {
+        assert.equal(countWholeDies(r, w, h), brute(r, w, h), [r, w, h].join(','));
+      }
+    }
+  }
+});
+
+test('formula control opens and closes without toggling unexpectedly', () => {
+  const { page } = start();
+  assert.match(markup, /bindtap="openFormula"/);
+  assert.match(markup, /catchtap="closeFormula"/);
+  page.openFormula();
+  page.openFormula();
+  assert.equal(page.data.showFormula, true);
+  page.stopBubble();
+  assert.equal(page.data.showFormula, true);
+  page.closeFormula();
+  page.closeFormula();
+  assert.equal(page.data.showFormula, false);
+});
+
+test('image export blocks invalid input and saves valid results', () => {
+  const t = start();
+  assert.match(markup, /bindtap="onSaveImage"/);
+  t.input('dieWidth', '');
+  t.page.onSaveImage();
+  assert.equal(t.photos.length, 0);
+  assert.deepEqual(t.messages, ['请先修正输入错误']);
+  t.dimensions(140, 140);
+  t.page.onSaveImage();
+  assert.deepEqual(t.photos, ['/mock.png']);
+  assert(t.drawn.includes('Net Die (实际可切割)'));
+  assert(t.drawn.includes('1'));
+  assert.equal(t.canvas.width, 1500);
+  assert.equal(t.canvas.height, 2400);
+  assert.equal(t.page.savingImage, false);
+});
+
+test('rapid double-taps generate one image and preserve the tap-time result', () => {
+  const t = start({ deferCanvas: true });
+  t.dimensions(140, 140);
+  t.page.onSaveImage();
+  t.page.onSaveImage();
+  assert.equal(t.jobs.length, 1);
+  t.dimensions(142, 142);
+  t.jobs.shift()();
+  assert(t.drawn.includes('140'));
+  assert(!t.drawn.includes('142'));
+  assert.equal(t.photos.length, 1);
+});
+
+test('recovers from canvas and export errors without leaving a spinner', () => {
+  for (const options of [{ noCanvas: true }, { exportFails: true }, { drawFails: true }]) {
+    const t = start(options);
+    t.page.onSaveImage();
+    assert.equal(t.page.savingImage, false);
+    assert.equal(t.messages[1], 'hide');
+    assert.equal(t.photos.length, 0);
+  }
+});
+
+test('retries once after the user grants album permission and avoids a retry loop', () => {
+  for (const options of [{ albumDeniesOnce: true }, { albumAlwaysDenies: true }]) {
+    const t = start(options);
+    t.page.onSaveImage();
+    assert.equal(t.photos.length, 2);
+    assert.equal(t.messages.filter(x => x === 'permission').length, 1);
+    assert.equal(t.page.savingImage, false);
+    assert.equal(t.messages.at(-1), options.albumAlwaysDenies ? '保存取消或失败' : '已完美保存到相册');
+  }
+});
